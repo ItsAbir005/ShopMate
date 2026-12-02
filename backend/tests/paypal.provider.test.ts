@@ -98,3 +98,28 @@ test('webhook: valid only when PayPal answers SUCCESS', async () => {
     fakeAxios(() => ({ verification_status: 'FAILURE' }));
     assert.equal((await new PayPalProvider().verifyWebhook(HEADERS, EVENT)).isValid, false);
 });
+
+test('webhook: live mode without PAYPAL_WEBHOOK_ID rejects the event', async () => {
+    const saved = { id: process.env.PAYPAL_WEBHOOK_ID, env: process.env.PAYPAL_ENV };
+    delete process.env.PAYPAL_WEBHOOK_ID;
+    process.env.PAYPAL_ENV = 'live';
+    try {
+        const r = await new PayPalProvider().verifyWebhook(HEADERS, EVENT);
+        assert.equal(r.isValid, false);
+        assert.match(r.error ?? '', /PAYPAL_WEBHOOK_ID/);
+    } finally {
+        process.env.PAYPAL_WEBHOOK_ID = saved.id;
+        process.env.PAYPAL_ENV = saved.env;
+    }
+});
+
+test('webhook: sandbox without PAYPAL_WEBHOOK_ID still allows local testing', async () => {
+    const saved = process.env.PAYPAL_WEBHOOK_ID;
+    delete process.env.PAYPAL_WEBHOOK_ID;
+    try {
+        const r = await new PayPalProvider().verifyWebhook(HEADERS, EVENT);
+        assert.equal(r.isValid, true);
+    } finally {
+        process.env.PAYPAL_WEBHOOK_ID = saved;
+    }
+});

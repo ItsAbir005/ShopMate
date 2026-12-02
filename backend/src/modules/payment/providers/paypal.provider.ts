@@ -102,6 +102,7 @@ export class PayPalProvider implements IPaymentProvider {
     private readonly clientSecret: string;
     private readonly webhookId: string;
     private readonly baseUrl: string;
+    private readonly isLive: boolean;
 
     // Token caching
     private cachedToken: string | null = null;
@@ -112,6 +113,7 @@ export class PayPalProvider implements IPaymentProvider {
         this.clientSecret = process.env.PAYPAL_CLIENT_SECRET || '';
         this.webhookId = process.env.PAYPAL_WEBHOOK_ID || '';
         const env = (process.env.PAYPAL_ENV || 'sandbox').toLowerCase();
+        this.isLive = env === 'live';
         this.baseUrl = env === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
     }
 
@@ -335,7 +337,17 @@ export class PayPalProvider implements IPaymentProvider {
             };
         }
 
-        // If no webhook ID configured, fail verification or log warning
+        // No webhook ID configured: never accept unsigned events in live mode.
+        // In sandbox/testing the check is skipped with a warning so local development still works.
+        if (!this.webhookId && this.isLive) {
+            logger.error('PAYPAL_WEBHOOK_ID is not set in live mode. Rejecting webhook.');
+            return {
+                isValid: false,
+                eventType: parsedEvent.event_type,
+                error: 'PAYPAL_WEBHOOK_ID is not configured; refusing to accept unverified webhooks in live mode',
+            };
+        }
+
         if (!this.webhookId) {
             logger.warn('PAYPAL_WEBHOOK_ID not set. Skipping signature verification (testing mode).');
             return {
